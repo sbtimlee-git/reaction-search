@@ -1,0 +1,50 @@
+name: Sync to Hugging Face Space
+
+on:
+  workflow_dispatch:
+    inputs:
+      space_id:
+        description: "Target Hugging Face Space ID (e.g. username/reaction-search)"
+        required: true
+        type: string
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Prepend Hugging Face Space YAML frontmatter to README.md
+        run: |
+          cat << 'EOF' > /tmp/hf_header.md
+          ---
+          title: Reaction Condition & Result Search
+          emoji: 🧪
+          colorFrom: blue
+          colorTo: indigo
+          sdk: docker
+          app_port: 7860
+          pinned: false
+          ---
+
+          EOF
+          cat /tmp/hf_header.md README.md > /tmp/README_HF.md
+          mv /tmp/README_HF.md README.md
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add README.md
+          git commit -m "Add HF Space frontmatter for deployment"
+
+      - name: Push to Hugging Face Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          SPACE_ID: ${{ inputs.space_id }}
+        run: |
+          if [ -z "$HF_TOKEN" ]; then
+            echo "Error: HF_TOKEN secret is not set in GitHub Repository Settings -> Secrets."
+            exit 1
+          fi
+          git push --force "https://user:${HF_TOKEN}@huggingface.co/spaces/${SPACE_ID}" HEAD:main

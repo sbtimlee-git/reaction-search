@@ -1,5 +1,7 @@
 # Reaction Condition & Result Search — ChemSketch Integrated
 
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/sbtimlee-git/reaction-search?quickstart=1)
+
 `sbtimlee-git/chemsketch` 2D 화학 구조 편집기와 공개 반응 데이터베이스(ORD / USPTO 10,000+건) 및 실시간 Europe PMC 문헌 보완 검색을 연동해, Starting Material과 Product로 반응 조건(촉매, 시약, 용매, 온도, 시간, 분위기)과 결과(수율, 출처, 실험 절차)를 검색하는 웹 앱입니다.
 
 ## 주요 기능
