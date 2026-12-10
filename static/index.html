@@ -785,10 +785,12 @@
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
             ${hasGroups ? `<button class="btn-tab ${effectiveView === 'grouped' ? 'active' : ''}" onclick="setView('grouped')">조건별 요약 (${data.condition_groups.length})</button>` : ''}
             <button class="btn-tab ${effectiveView === 'all' ? 'active' : ''}" onclick="setView('all')">개별 반응 전체 (${data.total_hits})</button>
+            <button class="btn-secondary" onclick="runLiteratureFallback()">문헌 보완 검색 (Europe PMC)</button>
             <button class="btn-secondary" onclick="exportResultsCSV()">CSV 다운로드</button>
             <button class="btn-secondary" onclick="exportResultsJSON()">JSON 다운로드</button>
           </div>
         </div>
+        <div id="literaturePanel"></div>
       `;
 
       const hitMap = new Map(data.hits.map(h => [h.id, h]));
@@ -976,6 +978,56 @@
         })),
       };
       _downloadBlob(JSON.stringify(clean, null, 2), 'reaction_conditions.json', 'application/json');
+    }
+
+    async function runLiteratureFallback() {
+      const panel = document.getElementById('literaturePanel');
+      if (!panel) return;
+      const reactants = queryState.reactant.map(m => ({ data: m.canonical_smiles, format: 'smiles' }));
+      const products = queryState.product.map(m => ({ data: m.canonical_smiles, format: 'smiles' }));
+      panel.innerHTML = '<div class="panel">Europe PMC / PubChem 실시간 문헌 검색 중...</div>';
+      try {
+        const res = await fetch('/api/v1/literature-search', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            reactants,
+            products,
+            detected_reaction_type: lastSearchData?.detected_reaction_type || null,
+            limit: 6,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || '문헌 검색 실패');
+        if (!data.references.length) {
+          panel.innerHTML = `<div class="panel">관련 Europe PMC 문헌을 찾지 못했습니다. (Query: <code>${data.query}</code>)</div>`;
+          return;
+        }
+        const cards = data.references.map(r => {
+          const hints = (r.extracted_conditions || [])
+            .map(h => `<span class="count-badge" style="margin-right:6px;">${h}</span>`).join('');
+          const link = r.url
+            ? `<a href="${r.url}" target="_blank" rel="noopener" style="font-weight:600;color:#1d4ed8;">${r.title}</a>`
+            : `<strong>${r.title}</strong>`;
+          return `<div style="border-top:1px solid #e2e8f0;padding:10px 0;">
+            <div>${link}</div>
+            <div style="font-size:0.8rem;color:#64748b;margin:3px 0;">
+              ${r.authors || ''} ${r.journal ? `— <em>${r.journal}</em>` : ''} ${r.year ? `(${r.year})` : ''}
+            </div>
+            ${hints ? `<div style="margin:6px 0;">${hints}</div>` : ''}
+            ${r.abstract_snippet ? `<div style="font-size:0.82rem;color:#334155;">${r.abstract_snippet}</div>` : ''}
+          </div>`;
+        }).join('');
+        panel.innerHTML = `<div class="panel">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <strong>Europe PMC 실시간 문헌 보완 결과 (${data.references.length}건)</strong>
+            <small style="color:#64748b;">Query: <code>${data.query}</code></small>
+          </div>
+          ${cards}
+        </div>`;
+      } catch (e) {
+        panel.innerHTML = `<div class="panel" style="color:#991b1b;">문헌 검색 오류: ${e.message}</div>`;
+      }
     }
 
     loadStats();

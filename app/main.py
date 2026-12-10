@@ -15,8 +15,11 @@ from app.chemistry import (
 )
 from app.config import BASE_DIR, DB_PATH
 from app.database import get_db_stats, init_db
+from app.literature_fallback import search_europe_pmc_literature
 from app.models import (
     DatabaseStats,
+    LiteratureSearchRequest,
+    LiteratureSearchResponse,
     NormalizedMolecule,
     NormalizeRequest,
     NormalizeResponse,
@@ -189,6 +192,16 @@ def search(req: SearchRequest) -> SearchResponse:
     )
     condition_groups = group_hits_by_condition(hits, group_by=req.group_by)
 
+    lit_query = None
+    lit_refs = []
+    if req.include_literature:
+        lit_query, lit_refs = search_europe_pmc_literature(
+            reactant_smiles=[m.canonical_smiles for m in query_reactants],
+            product_smiles=[m.canonical_smiles for m in query_products],
+            detected_reaction_type=detected_rxn_type,
+            limit=6,
+        )
+
     return SearchResponse(
         query_reactants=[
             NormalizedMolecule(
@@ -220,6 +233,40 @@ def search(req: SearchRequest) -> SearchResponse:
         total_hits=len(hits),
         hits=hits,
         condition_groups=condition_groups,
+        literature_query=lit_query,
+        literature_references=lit_refs,
+    )
+
+
+@app.post("/api/v1/literature-search", response_model=LiteratureSearchResponse)
+def literature_search(req: LiteratureSearchRequest) -> LiteratureSearchResponse:
+    query_reactants = []
+    query_products = []
+    try:
+        for item in req.reactants:
+            query_reactants.extend(standardize_input(item.data, item.format))
+        for item in req.products:
+            query_products.extend(standardize_input(item.data, item.format))
+    except StructureParseError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Failed to parse input structure: {exc}") from exc
+
+    detected = req.detected_reaction_type or (
+        classify_transformation([m.mol for m in query_reactants], [m.mol for m in query_products])
+        if (query_reactants and query_products)
+        else None
+    )
+    query, refs = search_europe_pmc_literature(
+        reactant_smiles=[m.canonical_smiles for m in query_reactants],
+        product_smiles=[m.canonical_smiles for m in query_products],
+        detected_reaction_type=detected,
+        limit=req.limit,
+    )
+    return LiteratureSearchResponse(
+        query=query,
+        detected_reaction_type=detected,
+        references=refs,
     )
 
 

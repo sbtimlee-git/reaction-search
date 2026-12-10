@@ -295,5 +295,55 @@ def test_novel_scaffold_reaction_core(client: TestClient) -> None:
     assert data["hits"][0]["match_tier"] == "reaction_core"
 
 
+def test_literature_condition_extraction_and_endpoint(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.literature_fallback import extract_condition_hints
+    from app.models import LiteratureReference
+
+    hints = extract_condition_hints(
+        "The Suzuki-Miyaura coupling using Pd(OAc)2 and XPhos in toluene at 90 °C for 6 h afforded the biaryl in 94% yield."
+    )
+    assert any("94%" in h for h in hints)
+    assert any("90" in h for h in hints)
+    assert any("Pd(OAc)2" in h for h in hints)
+    assert any("toluene" in h.lower() for h in hints)
+
+    # Mock live Europe PMC call so unit tests run offline deterministically
+    import app.main as main_mod
+
+    def _fake_pmc(**_kwargs):
+        return (
+            '"Suzuki-Miyaura Cross-Coupling" AND (synthesis)',
+            [
+                LiteratureReference(
+                    title="Mild Pd-Catalyzed Suzuki-Miyaura Coupling",
+                    authors="Doe J",
+                    journal="J. Org. Chem.",
+                    year=2024,
+                    doi="10.1021/example",
+                    url="https://doi.org/10.1021/example",
+                    extracted_conditions=hints,
+                )
+            ],
+        )
+
+    monkeypatch.setattr(main_mod, "search_europe_pmc_literature", _fake_pmc)
+    resp = client.post(
+        "/api/v1/literature-search",
+        json={
+            "reactants": [
+                {"data": "Brc1ccccc1", "format": "smiles"},
+                {"data": "OB(O)c1ccc(C)cc1", "format": "smiles"},
+            ],
+            "products": [{"data": "Cc1ccc(-c2ccccc2)cc1", "format": "smiles"}],
+        },
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["detected_reaction_type"] == "Suzuki-Miyaura Cross-Coupling"
+    assert len(body["references"]) == 1
+    assert body["references"][0]["doi"] == "10.1021/example"
+
+
+
 
 

@@ -319,6 +319,53 @@ def load_preset(
     return count
 
 
+def discover_and_load_ord_datasets(
+    max_datasets: int,
+    *,
+    limit_per_dataset: int = 2000,
+    db_path: Path = DB_PATH,
+) -> int:
+    """
+    Auto-discover public ORD `.parquet` files from `open-reaction-database/ord-data` shards
+    and batch-load up to `max_datasets` datasets into SQLite.
+    """
+    loaded_datasets = 0
+    total_reactions = 0
+    for shard_int in range(256):
+        if loaded_datasets >= max_datasets:
+            break
+        shard = f"{shard_int:02x}"
+        api_url = f"https://api.github.com/repos/open-reaction-database/ord-data/contents/data/{shard}"
+        try:
+            resp = requests.get(api_url, timeout=20)
+            if resp.status_code != 200:
+                continue
+            entries = resp.json()
+        except Exception:
+            continue
+
+        for entry in entries:
+            if loaded_datasets >= max_datasets:
+                break
+            name = entry.get("name", "")
+            if not name.endswith(".parquet"):
+                continue
+            raw_url = f"https://github.com/open-reaction-database/ord-data/raw/main/data/{shard}/{name}"
+            dest = DATA_DIR / "ord_cache" / name
+            try:
+                if not dest.exists():
+                    print(f"[discover {loaded_datasets + 1}/{max_datasets}] Downloading {shard}/{name} ...")
+                    download_file(raw_url, dest)
+                cnt = load_ord_file(dest, limit=limit_per_dataset, db_path=db_path)
+                print(f"  -> Loaded {cnt} reactions from {name}")
+                total_reactions += cnt
+                loaded_datasets += 1
+            except Exception as exc:
+                print(f"  -> Skipping {name}: {exc}")
+                continue
+    return total_reactions
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Load Open Reaction Database (.parquet or .pb.gz) datasets into SQLite."
@@ -329,6 +376,12 @@ def main() -> None:
         choices=["all", *ORD_PRESETS.keys()],
         help="Built-in public ORD dataset preset, or 'all' to load all curated public datasets.",
     )
+    group.add_argument(
+        "--discover",
+        type=int,
+        metavar="N",
+        help="Auto-discover and batch-load N public ORD/USPTO parquet datasets from GitHub.",
+    )
     group.add_argument("--url", help="Direct URL to an ORD .parquet or .pb.gz file.")
     group.add_argument("--file", type=Path, help="Path to a local ORD .parquet or .pb.gz file.")
     parser.add_argument("--name", help="Optional custom dataset name.")
@@ -336,10 +389,19 @@ def main() -> None:
         "--limit",
         type=int,
         default=None,
-        help="Max reactions to load per dataset (default: preset default or 1000 for --url/--file).",
+        help="Max reactions to load per dataset (default: preset default or 2000 for --discover).",
     )
     parser.add_argument("--db", type=Path, default=DB_PATH, help="SQLite DB path.")
     args = parser.parse_args()
+
+    if args.discover is not None:
+        total = discover_and_load_ord_datasets(
+            args.discover,
+            limit_per_dataset=args.limit or 2000,
+            db_path=args.db,
+        )
+        print(f"Total loaded via discovery: {total} reactions.")
+        return
 
     if args.preset == "all":
         total = 0

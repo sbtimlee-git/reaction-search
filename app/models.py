@@ -79,6 +79,7 @@ class SearchRequest(BaseModel):
     limit: int = Field(default=50, ge=1, le=500)
     include_svg: bool = True
     group_by: GroupByMode = "catalyst_solvent"
+    include_literature: bool = False
 
 
 class ChemicalComponent(BaseModel):
@@ -134,6 +135,31 @@ class ConditionGroup(BaseModel):
     representative_hit: ReactionHit
 
 
+class LiteratureReference(BaseModel):
+    title: str
+    authors: Optional[str] = None
+    journal: Optional[str] = None
+    year: Optional[int] = None
+    doi: Optional[str] = None
+    pmid: Optional[str] = None
+    url: Optional[str] = None
+    abstract_snippet: Optional[str] = None
+    extracted_conditions: list[str] = Field(default_factory=list)
+
+
+class LiteratureSearchRequest(BaseModel):
+    reactants: list[StructureInput] = Field(default_factory=list)
+    products: list[StructureInput] = Field(default_factory=list)
+    detected_reaction_type: Optional[str] = None
+    limit: int = Field(default=8, ge=1, le=25)
+
+
+class LiteratureSearchResponse(BaseModel):
+    query: str
+    detected_reaction_type: Optional[str] = None
+    references: list[LiteratureReference] = Field(default_factory=list)
+
+
 class SearchResponse(BaseModel):
     query_reactants: list[NormalizedMolecule]
     query_products: list[NormalizedMolecule]
@@ -141,6 +167,8 @@ class SearchResponse(BaseModel):
     total_hits: int
     hits: list[ReactionHit]
     condition_groups: list[ConditionGroup] = Field(default_factory=list)
+    literature_query: Optional[str] = None
+    literature_references: list[LiteratureReference] = Field(default_factory=list)
 
 
 class DatabaseStats(BaseModel):

@@ -1,0 +1,33 @@
+services:
+  reaction-search:
+    build: .
+    container_name: reaction-search-app
+    ports:
+      - "8000:8000"
+    environment:
+      - REACTION_DB_PATH=/app/data/reactions.db
+      # Set AUTO_LOAD_ORD=1 on first boot to auto-download ~10k public ORD/USPTO reactions
+      - AUTO_LOAD_ORD=${AUTO_LOAD_ORD:-1}
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
+
+  # Optional PostgreSQL 16 service for large-scale (100k+ reactions) deployments:
+  # Run with: docker compose --profile postgres up -d
+  postgres:
+    image: postgres:16-alpine
+    container_name: reaction-search-pg
+    profiles: ["postgres"]
+    environment:
+      - POSTGRES_USER=reactions
+      - POSTGRES_PASSWORD=reactions
+      - POSTGRES_DB=reactions
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./etl/postgres_schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    restart: unless-stopped
+
+volumes:
+  pg_data:
