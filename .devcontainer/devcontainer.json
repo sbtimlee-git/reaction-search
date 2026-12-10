@@ -1,0 +1,13 @@
+{
+  "name": "Reaction Search (FastAPI + RDKit + ChemSketch)",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12",
+  "postCreateCommand": "pip install --no-cache-dir -r requirements.txt && python3 -m etl.seed_sample && python3 -m etl.ord_loader --preset az_eln_buchwald --limit 750",
+  "postAttachCommand": "uvicorn app.main:app --host 0.0.0.0 --port 8000",
+  "forwardPorts": [8000],
+  "portsAttributes": {
+    "8000": {
+      "label": "Reaction Search Web UI",
+      "onAutoForward": "openBrowser"
+    }
+  }
+}
