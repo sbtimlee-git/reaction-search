@@ -1,0 +1,912 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reaction Condition &amp; Result Search — ChemSketch Integrated</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --exact: #059669;
+      --sub: #d97706;
+      --sim: #6366f1;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      background: #0f172a;
+      color: #fff;
+      padding: 14px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    header h1 { margin: 0; font-size: 1.15rem; font-weight: 600; }
+    .stats-pill {
+      font-size: 0.83rem;
+      background: rgba(255,255,255,0.12);
+      padding: 6px 12px;
+      border-radius: 999px;
+    }
+    main {
+      max-width: 1320px;
+      margin: 20px auto;
+      padding: 0 20px 60px;
+    }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+      margin-bottom: 18px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+    }
+    .editor-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .live-pill {
+      font-size: 0.82rem;
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 6px 10px;
+      color: #334155;
+      max-width: 520px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .chemsketch-frame {
+      width: 100%;
+      height: 540px;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      background: #fff;
+      display: block;
+    }
+    .tray-grid {
+      display: grid;
+      grid-template-columns: 1fr 44px 1fr;
+      gap: 12px;
+      align-items: stretch;
+    }
+    @media (max-width: 860px) {
+      .tray-grid { grid-template-columns: 1fr; }
+      .tray-arrow { transform: rotate(90deg); height: 32px; }
+    }
+    .tray-box {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      background: #f8fafc;
+      min-height: 128px;
+    }
+    .tray-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .tray-header strong { font-size: 0.9rem; color: #1e293b; }
+    .tray-arrow {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.6rem;
+      font-weight: 700;
+      color: var(--primary);
+    }
+    .mol-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .mol-chip {
+      background: #fff;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 8px 10px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      max-width: 100%;
+    }
+    .mol-chip svg { max-height: 76px; width: auto; }
+    .mol-chip-meta { font-size: 0.78rem; color: #475569; min-width: 0; }
+    .mol-chip-meta code {
+      display: block;
+      max-width: 190px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: #0f172a;
+    }
+    .mol-chip-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .empty-hint { font-size: 0.83rem; color: var(--muted); padding: 14px 4px; }
+    label {
+      display: block;
+      font-size: 0.82rem;
+      font-weight: 600;
+      margin-bottom: 5px;
+      color: #334155;
+    }
+    textarea, input, select {
+      width: 100%;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.85rem;
+      background: #fff;
+    }
+    textarea { min-height: 82px; resize: vertical; }
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 14px;
+      align-items: flex-end;
+    }
+    .controls-row > div { flex: 1; min-width: 120px; }
+    .btn {
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 9px 16px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn:hover { background: var(--primary-hover); }
+    .btn-sm-add {
+      background: #0f766e;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-sm-add:hover { background: #115e59; }
+    .btn-prod-add {
+      background: #7c3aed;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-prod-add:hover { background: #6d28d9; }
+    .btn-secondary {
+      background: #f1f5f9;
+      color: #334155;
+      border: 1px solid #cbd5e1;
+      padding: 5px 10px;
+      font-size: 0.8rem;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .btn-secondary:hover { background: #e2e8f0; }
+    .btn-tab {
+      background: #fff;
+      color: #334155;
+      border: 1px solid #cbd5e1;
+      padding: 7px 14px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .btn-tab.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+      align-items: center;
+    }
+    .presets span { font-size: 0.82rem; color: var(--muted); font-weight: 600; }
+    .results-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .hit-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 14px;
+    }
+    .hit-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: #fff;
+      text-transform: uppercase;
+    }
+    .badge-exact { background: var(--exact); }
+    .badge-substructure { background: var(--sub); }
+    .badge-similarity { background: var(--sim); }
+    .count-badge {
+      background: #eff6ff;
+      color: #1d4ed8;
+      border: 1px solid #bfdbfe;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 700;
+    }
+    .yield-badge {
+      background: #ecfdf5;
+      color: #065f46;
+      border: 1px solid #a7f3d0;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 700;
+    }
+    .svg-wrap {
+      overflow-x: auto;
+      background: #fcfcfd;
+      border: 1px solid #f1f5f9;
+      border-radius: 8px;
+      padding: 8px;
+      margin: 10px 0;
+      text-align: center;
+    }
+    .cond-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 10px;
+      margin-top: 10px;
+      font-size: 0.85rem;
+    }
+    .cond-item {
+      background: #f8fafc;
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    .cond-item strong { display: block; font-size: 0.74rem; color: var(--muted); text-transform: uppercase; }
+    .procedure {
+      margin-top: 10px;
+      font-size: 0.84rem;
+      color: #334155;
+      background: #f8fafc;
+      padding: 10px 12px;
+      border-left: 3px solid var(--primary);
+      border-radius: 4px;
+    }
+    details.sub-list {
+      margin-top: 12px;
+      border-top: 1px solid var(--border);
+      padding-top: 10px;
+    }
+    details.sub-list summary {
+      cursor: pointer;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--primary);
+    }
+    .sub-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+      font-size: 0.82rem;
+    }
+    .sub-table th, .sub-table td {
+      border-bottom: 1px solid #e2e8f0;
+      padding: 7px 8px;
+      text-align: left;
+    }
+    .sub-table th { color: var(--muted); font-weight: 600; background: #f8fafc; }
+    .error-msg {
+      background: #fef2f2;
+      color: #991b1b;
+      border: 1px solid #fecaca;
+      padding: 12px 14px;
+      border-radius: 8px;
+      margin-bottom: 14px;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Reaction Condition &amp; Result Search — ChemSketch</h1>
+    <div class="stats-pill" id="statsPill">DB 로딩 중...</div>
+  </header>
+
+  <main>
+    <!-- 1. Embedded ChemSketch 2D Editor -->
+    <div class="panel">
+      <div class="presets">
+        <span>빠른 예제:</span>
+        <button class="btn-secondary" onclick="loadPreset('suzuki')">Suzuki-Miyaura</button>
+        <button class="btn-secondary" onclick="loadPreset('buchwald')">Buchwald-Hartwig C-N</button>
+        <button class="btn-secondary" onclick="loadPreset('amide')">Amide Coupling</button>
+        <button class="btn-secondary" onclick="loadPreset('similarity')">유사 기질 (4-F-Bromobenzene)</button>
+      </div>
+
+      <div class="editor-toolbar">
+        <div class="live-pill" id="liveSketchPill">ChemSketch 연결 대기 중...</div>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <select id="exportTarget" style="width:auto; padding:7px 10px; font-size:0.82rem;" title="ChemSketch 내부 적용 버튼 클릭 시 반영될 대상">
+            <option value="reactant">편집기 적용 대상: Starting Material</option>
+            <option value="product">편집기 적용 대상: Product</option>
+          </select>
+          <button class="btn-sm-add" onclick="captureCurrentSketch('reactant')">+ Starting Material 추가</button>
+          <button class="btn-prod-add" onclick="captureCurrentSketch('product')">+ Product 추가</button>
+          <button id="arrowSearchBtn" class="btn" style="padding:8px 14px; font-size:0.85rem; background:#0284c7;" onclick="parseReactionArrowAndSearch()" title="ChemSketch 캔버스에 반응 화살표(→)를 함께 그린 경우 왼쪽(SM)과 오른쪽(Product)을 자동 분리해 바로 검색합니다">
+            → 화살표 자동 분리 &amp; 검색
+          </button>
+        </div>
+      </div>
+
+      <iframe
+        id="chemsketchFrame"
+        class="chemsketch-frame"
+        src="/chemsketch/?embed=1"
+        title="ChemSketch 2D Structure Editor"
+      ></iframe>
+    </div>
+
+    <!-- 2. Reaction Query Tray & Search Controls -->
+    <div class="panel">
+      <div class="tray-grid">
+        <div class="tray-box">
+          <div class="tray-header">
+            <strong>Starting Materials (출발물질)</strong>
+            <button class="btn-secondary" onclick="clearSide('reactant')">비우기</button>
+          </div>
+          <div class="mol-chips" id="reactantChips">
+            <div class="empty-hint">위 ChemSketch에서 구조를 그린 뒤 <strong>+ Starting Material 추가</strong>를 누르세요.</div>
+          </div>
+        </div>
+
+        <div class="tray-arrow">→</div>
+
+        <div class="tray-box">
+          <div class="tray-header">
+            <strong>Products (생성물)</strong>
+            <button class="btn-secondary" onclick="clearSide('product')">비우기</button>
+          </div>
+          <div class="mol-chips" id="productChips">
+            <div class="empty-hint">위 ChemSketch에서 구조를 그린 뒤 <strong>+ Product 추가</strong>를 누르세요.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Optional Direct Text Input (SMILES / Molfile / SDF / JSON) -->
+      <details style="margin-top:12px;">
+        <summary style="cursor:pointer; font-size:0.84rem; font-weight:600; color:#475569;">
+          직접 텍스트로 추가 (SMILES / Molfile V2000 / SDF / 자체 JSON)
+        </summary>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:10px;">
+          <div>
+            <label for="manualReactant">Starting Material 텍스트</label>
+            <textarea id="manualReactant" placeholder="SMILES, Molfile V2000, SDF 또는 JSON"></textarea>
+            <button class="btn-secondary" style="margin-top:6px;" onclick="addFromManual('reactant')">+ SM에 추가</button>
+          </div>
+          <div>
+            <label for="manualProduct">Product 텍스트</label>
+            <textarea id="manualProduct" placeholder="SMILES, Molfile V2000, SDF 또는 JSON"></textarea>
+            <button class="btn-secondary" style="margin-top:6px;" onclick="addFromManual('product')">+ Product에 추가</button>
+          </div>
+        </div>
+      </details>
+
+      <div class="controls-row">
+        <div>
+          <label for="searchMode">검색 모드</label>
+          <select id="searchMode">
+            <option value="auto">Auto (Exact → Sub → Sim)</option>
+            <option value="exact">Exact Only</option>
+            <option value="substructure">Substructure Only</option>
+            <option value="similarity">Similarity Only</option>
+          </select>
+        </div>
+        <div>
+          <label for="groupBy">조건 그룹화</label>
+          <select id="groupBy">
+            <option value="catalyst_solvent">촉매 + 용매 조합</option>
+            <option value="catalyst">촉매 기준</option>
+            <option value="solvent">용매 기준</option>
+            <option value="none">그룹화 안 함</option>
+          </select>
+        </div>
+        <div>
+          <label for="minSim">최소 유사도</label>
+          <input id="minSim" type="number" step="0.05" min="0" max="1" value="0.35" />
+        </div>
+        <div>
+          <label for="minYield">최소 수율 (%)</label>
+          <input id="minYield" type="number" min="0" max="100" placeholder="예: 70" />
+        </div>
+        <div>
+          <label for="solventFilter">용매 필터</label>
+          <input id="solventFilter" type="text" placeholder="예: Toluene, THF" />
+        </div>
+        <div>
+          <label for="catalystFilter">촉매 필터</label>
+          <input id="catalystFilter" type="text" placeholder="예: Pd, BINAP" />
+        </div>
+        <div style="flex: 0 0 auto;">
+          <button class="btn" onclick="runSearch()">반응 조건 검색</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="error-msg" id="errorBox"></div>
+    <div id="resultsContainer"></div>
+  </main>
+
+  <script>
+    // State for Starting Materials and Products
+    const queryState = {
+      reactant: [], // [{ canonical_smiles, formula, molecular_weight, svg, rawPayload }]
+      product: [],
+    };
+    let latestSketchPayload = null;
+    let sketchReady = false;
+    let lastSearchData = null;
+    let activeView = 'grouped';
+
+    // Listen to ChemSketch embedBridge.ts postMessage events
+    window.addEventListener('message', (event) => {
+      const msg = event.data;
+      if (!msg || typeof msg !== 'object') return;
+
+      if (msg.type === 'chemsketch:ready') {
+        sketchReady = true;
+        document.getElementById('liveSketchPill').textContent =
+          'ChemSketch 준비 완료 — 구조를 그리면 실시간으로 연동됩니다.';
+        return;
+      }
+
+      if (msg.type === 'chemsketch:change' && msg.payload) {
+        latestSketchPayload = msg.payload;
+        const p = msg.payload;
+        const pill = document.getElementById('liveSketchPill');
+        let hasArrow = false;
+        try {
+          const g = typeof p.json === 'string' ? JSON.parse(p.json) : p.json;
+          hasArrow = Array.isArray(g?.annotations) && g.annotations.some(a => a.type === 'arrow');
+        } catch {}
+        const arrowBtn = document.getElementById('arrowSearchBtn');
+        if (arrowBtn) {
+          arrowBtn.style.background = hasArrow ? '#059669' : '#0284c7';
+          arrowBtn.textContent = hasArrow
+            ? '⚡ 화살표 감지됨 — 자동 분리 & 검색'
+            : '→ 화살표 자동 분리 & 검색';
+        }
+        if (p.smiles) {
+          pill.textContent = `현재 캔버스${hasArrow ? ' [반응 화살표 →]' : ''}: ${p.formula || ''} (MW ${p.molecularWeight || ''}) — ${p.smiles}`;
+        } else {
+          pill.textContent = '현재 캔버스: 비어 있음';
+        }
+        return;
+      }
+
+      if (msg.type === 'chemsketch:export' && msg.payload) {
+        latestSketchPayload = msg.payload;
+        let hasArrow = false;
+        try {
+          const g = typeof msg.payload.json === 'string' ? JSON.parse(msg.payload.json) : msg.payload.json;
+          hasArrow = Array.isArray(g?.annotations) && g.annotations.some(a => a.type === 'arrow');
+        } catch {}
+        if (hasArrow) {
+          parseReactionArrowAndSearch();
+        } else {
+          const target = document.getElementById('exportTarget').value;
+          addNormalizedPayload(target, msg.payload);
+        }
+      }
+    });
+
+    async function parseReactionArrowAndSearch() {
+      hideError();
+      if (!latestSketchPayload) {
+        showError('ChemSketch 캔버스에 그려진 반응식이 없습니다.');
+        return;
+      }
+      try {
+        const res = await fetch('/api/v1/parse-reaction-canvas', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ payload: latestSketchPayload, include_svg: true }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || '반응 화살표 분리 실패');
+        if (!data.has_arrow) {
+          showError('캔버스에 반응 화살표(→)가 감지되지 않았습니다. 화살표 도구로 반응 화살표를 그리거나 위 + Starting Material / + Product 버튼을 사용해 주세요.');
+          return;
+        }
+        queryState.reactant = data.reactants.map(m => ({ ...m, rawPayload: m.canonical_smiles }));
+        queryState.product = data.products.map(m => ({ ...m, rawPayload: m.canonical_smiles }));
+        renderTrays();
+        await runSearch();
+      } catch (e) {
+        showError(`화살표 자동 분리 오류: ${e.message}`);
+      }
+    }
+
+    function loadIntoChemSketch(smiles, molfile) {
+      const frame = document.getElementById('chemsketchFrame');
+      if (!frame || !frame.contentWindow) return;
+      frame.contentWindow.postMessage(
+        { type: 'chemsketch:load', smiles: smiles || undefined, molfile: molfile || undefined },
+        '*'
+      );
+    }
+
+    async function captureCurrentSketch(side) {
+      if (!latestSketchPayload || (!latestSketchPayload.smiles && !latestSketchPayload.molfile)) {
+        showError('ChemSketch 캔버스에 그려진 구조가 없습니다.');
+        return;
+      }
+      await addNormalizedPayload(side, latestSketchPayload);
+    }
+
+    async function addFromManual(side) {
+      const el = document.getElementById(side === 'reactant' ? 'manualReactant' : 'manualProduct');
+      const text = el.value.trim();
+      if (!text) return;
+      const payload = text.startsWith('{') ? JSON.parse(text) : text;
+      await addNormalizedPayload(side, payload);
+      el.value = '';
+    }
+
+    async function addNormalizedPayload(side, rawData) {
+      hideError();
+      try {
+        const isObj = typeof rawData === 'object' && rawData !== null;
+        const structure = {
+          data: rawData,
+          format: isObj ? 'json' : 'auto',
+        };
+        const res = await fetch('/api/v1/normalize', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ structure, include_svg: true }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || '구조 표준화 실패');
+
+        for (const mol of data.molecules) {
+          // Avoid exact duplicates on the same side
+          if (!queryState[side].some(x => x.inchikey === mol.inchikey)) {
+            queryState[side].push({
+              ...mol,
+              rawPayload: rawData,
+            });
+          }
+        }
+        renderTrays();
+      } catch (e) {
+        showError(`구조 추가 오류: ${e.message}`);
+      }
+    }
+
+    function removeChip(side, idx) {
+      queryState[side].splice(idx, 1);
+      renderTrays();
+    }
+
+    function clearSide(side) {
+      queryState[side] = [];
+      renderTrays();
+    }
+
+    function renderTrays() {
+      for (const side of ['reactant', 'product']) {
+        const container = document.getElementById(side + 'Chips');
+        const list = queryState[side];
+        if (!list.length) {
+          container.innerHTML = side === 'reactant'
+            ? '<div class="empty-hint">위 ChemSketch에서 구조를 그린 뒤 <strong>+ Starting Material 추가</strong>를 누르세요.</div>'
+            : '<div class="empty-hint">위 ChemSketch에서 구조를 그린 뒤 <strong>+ Product 추가</strong>를 누르세요.</div>';
+          continue;
+        }
+        container.innerHTML = '';
+        list.forEach((mol, idx) => {
+          const chip = document.createElement('div');
+          chip.className = 'mol-chip';
+          chip.innerHTML = `
+            ${mol.svg || ''}
+            <div class="mol-chip-meta">
+              <strong>${mol.formula}</strong> (MW ${mol.molecular_weight})
+              <code title="${mol.canonical_smiles}">${mol.canonical_smiles}</code>
+            </div>
+            <div class="mol-chip-actions">
+              <button class="btn-secondary" title="ChemSketch로 불러오기" onclick="editChip('${side}', ${idx})">편집</button>
+              <button class="btn-secondary" title="삭제" onclick="removeChip('${side}', ${idx})">×</button>
+            </div>
+          `;
+          container.appendChild(chip);
+        });
+      }
+    }
+
+    function editChip(side, idx) {
+      const mol = queryState[side][idx];
+      if (!mol) return;
+      document.getElementById('exportTarget').value = side;
+      loadIntoChemSketch(mol.canonical_smiles, null);
+    }
+
+    async function loadStats() {
+      try {
+        const res = await fetch('/api/v1/stats');
+        const data = await res.json();
+        const dsCount = Object.keys(data.datasets).length;
+        const pill = document.getElementById('statsPill');
+        pill.textContent = `Reactions: ${data.total_reactions.toLocaleString()} | Datasets: ${dsCount}개`;
+        pill.title = Object.entries(data.datasets)
+          .map(([k, v]) => `${k}: ${v.toLocaleString()}건`).join('\n');
+      } catch (e) {
+        document.getElementById('statsPill').textContent = 'API 연결 오류';
+      }
+    }
+
+    async function loadPreset(key) {
+      queryState.reactant = [];
+      queryState.product = [];
+      let rList = [], pList = [];
+      if (key === 'suzuki') {
+        rList = ['Brc1ccccc1', 'OB(O)c1ccc(C)cc1'];
+        pList = ['Cc1ccc(-c2ccccc2)cc1'];
+      } else if (key === 'buchwald') {
+        rList = ['Brc1ccccc1', 'C1COCCN1'];
+        pList = ['c1ccc(N2CCOCC2)cc1'];
+      } else if (key === 'amide') {
+        rList = ['O=C(O)c1ccccc1', 'NCc1ccccc1'];
+        pList = ['O=C(NCc1ccccc1)c1ccccc1'];
+      } else if (key === 'similarity') {
+        rList = ['Fc1ccc(Br)cc1', 'OB(O)c1ccc(C)cc1'];
+        pList = ['Cc1ccc(-c2ccc(F)cc2)cc1'];
+      }
+      for (const s of rList) await addNormalizedPayload('reactant', s);
+      for (const s of pList) await addNormalizedPayload('product', s);
+      if (rList.length) loadIntoChemSketch(rList[0], null);
+      await runSearch();
+    }
+
+    function showError(msg) {
+      const box = document.getElementById('errorBox');
+      box.textContent = msg;
+      box.style.display = 'block';
+    }
+
+    function hideError() {
+      document.getElementById('errorBox').style.display = 'none';
+    }
+
+    function fmtList(arr) {
+      if (!arr || !arr.length) return '—';
+      return arr.map(x => typeof x === 'string' ? x : (x.name || x.smiles)).filter(Boolean).join(', ');
+    }
+
+    function setView(view) {
+      activeView = view;
+      renderResults();
+    }
+
+    function renderResults() {
+      const container = document.getElementById('resultsContainer');
+      if (!lastSearchData) return;
+      const data = lastSearchData;
+
+      if (!data.hits.length) {
+        container.innerHTML = '<div class="panel">조건에 맞는 반응 결과가 없습니다. 유사도 기준을 낮추거나 필터를 조정해 보세요.</div>';
+        return;
+      }
+
+      const hasGroups = data.condition_groups && data.condition_groups.length > 0;
+      const effectiveView = (activeView === 'grouped' && hasGroups) ? 'grouped' : 'all';
+
+      container.innerHTML = `
+        <div class="results-toolbar">
+          <div style="font-size:0.9rem;color:#475569;">
+            총 <strong>${data.total_hits}</strong>건의 반응
+            ${hasGroups ? ` / <strong>${data.condition_groups.length}</strong>개 조건 그룹` : ''}
+          </div>
+          <div style="display:flex;gap:8px;">
+            ${hasGroups ? `<button class="btn-tab ${effectiveView === 'grouped' ? 'active' : ''}" onclick="setView('grouped')">조건별 요약 (${data.condition_groups.length})</button>` : ''}
+            <button class="btn-tab ${effectiveView === 'all' ? 'active' : ''}" onclick="setView('all')">개별 반응 전체 (${data.total_hits})</button>
+          </div>
+        </div>
+      `;
+
+      const hitMap = new Map(data.hits.map(h => [h.id, h]));
+
+      if (effectiveView === 'grouped') {
+        for (const grp of data.condition_groups) {
+          const rep = grp.representative_hit;
+          const card = document.createElement('div');
+          card.className = 'hit-card';
+          const yieldSummary = grp.max_yield_pct !== null
+            ? `<span class="yield-badge">Max ${grp.max_yield_pct}% (Avg ${grp.avg_yield_pct}%)</span>`
+            : '';
+          const tempStr = grp.avg_temp_c !== null ? `${grp.avg_temp_c} °C` : '—';
+          const timeStr = grp.avg_time_h !== null ? `${grp.avg_time_h} h` : '—';
+
+          const rowsHtml = grp.reaction_ids.map(rid => {
+            const h = hitMap.get(rid);
+            if (!h) return '';
+            const src = h.source_url
+              ? `<a href="${h.source_url}" target="_blank" rel="noopener">${h.source_id}</a>`
+              : (h.source_id || '—');
+            return `<tr>
+              <td><span class="badge badge-${h.match_tier}">${h.match_tier}</span> ${h.score}</td>
+              <td>${h.yield_pct !== null ? h.yield_pct + '%' : '—'}</td>
+              <td>${h.conditions.temperature_c !== null ? h.conditions.temperature_c + ' °C' : '—'} / ${h.conditions.time_h !== null ? h.conditions.time_h + ' h' : '—'}</td>
+              <td>${fmtList(h.conditions.reagents)}</td>
+              <td>${h.dataset_name}</td>
+              <td>${src}</td>
+            </tr>`;
+          }).join('');
+
+          card.innerHTML = `
+            <div class="hit-header">
+              <div>
+                <span class="badge badge-${grp.best_match_tier}">${grp.best_match_tier}</span>
+                <strong style="margin-left:8px;font-size:1rem;">${grp.label}</strong>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <span class="count-badge">${grp.count}건 보고</span>
+                ${yieldSummary}
+              </div>
+            </div>
+            <div class="svg-wrap">${rep.reaction_svg || `<code>${rep.reaction_smiles}</code>`}</div>
+            <div class="cond-grid">
+              <div class="cond-item"><strong>Catalyst</strong>${fmtList(grp.catalysts)}</div>
+              <div class="cond-item"><strong>Solvent</strong>${fmtList(grp.solvents)}</div>
+              <div class="cond-item"><strong>Common Reagents</strong>${fmtList(grp.reagents)}</div>
+              <div class="cond-item"><strong>Avg Temp / Time</strong>${tempStr} / ${timeStr}</div>
+            </div>
+            <details class="sub-list">
+              <summary>포함된 개별 반응 ${grp.count}건 펼치기</summary>
+              <table class="sub-table">
+                <thead>
+                  <tr><th>Match</th><th>Yield</th><th>Temp / Time</th><th>Reagents</th><th>Dataset</th><th>Source</th></tr>
+                </thead>
+                <tbody>${rowsHtml}</tbody>
+              </table>
+            </details>
+          `;
+          container.appendChild(card);
+        }
+        return;
+      }
+
+      for (const hit of data.hits) {
+        const card = document.createElement('div');
+        card.className = 'hit-card';
+        const yieldHtml = hit.yield_pct !== null ? `<span class="yield-badge">Yield: ${hit.yield_pct}%</span>` : '';
+        const srcHtml = hit.source_url
+          ? `<a href="${hit.source_url}" target="_blank" rel="noopener">${hit.source_type?.toUpperCase()}: ${hit.source_id}</a>`
+          : (hit.source_id || '—');
+        const tempStr = hit.conditions.temperature_c !== null ? `${hit.conditions.temperature_c} °C` : '—';
+        const timeStr = hit.conditions.time_h !== null ? `${hit.conditions.time_h} h` : '—';
+
+        card.innerHTML = `
+          <div class="hit-header">
+            <div>
+              <span class="badge badge-${hit.match_tier}">${hit.match_tier}</span>
+              <strong style="margin-left:8px;">${hit.reaction_type || hit.dataset_name}</strong>
+              <span style="color:#64748b;font-size:0.82rem;margin-left:8px;">Score: ${hit.score}</span>
+            </div>
+            <div>${yieldHtml}</div>
+          </div>
+          <div class="svg-wrap">${hit.reaction_svg || `<code>${hit.reaction_smiles}</code>`}</div>
+          <div class="cond-grid">
+            <div class="cond-item"><strong>Catalyst</strong>${fmtList(hit.conditions.catalysts)}</div>
+            <div class="cond-item"><strong>Reagents / Base</strong>${fmtList(hit.conditions.reagents)}</div>
+            <div class="cond-item"><strong>Solvent</strong>${fmtList(hit.conditions.solvents)}</div>
+            <div class="cond-item"><strong>Temp / Time / Atm</strong>${tempStr} / ${timeStr} / ${hit.conditions.atmosphere || '—'}</div>
+            <div class="cond-item"><strong>Source</strong>${srcHtml}</div>
+          </div>
+          ${hit.procedure_text ? `<div class="procedure">${hit.procedure_text}</div>` : ''}
+        `;
+        container.appendChild(card);
+      }
+    }
+
+    async function runSearch() {
+      hideError();
+      const container = document.getElementById('resultsContainer');
+
+      const reactants = queryState.reactant.map(m => ({ data: m.canonical_smiles, format: 'smiles' }));
+      const products = queryState.product.map(m => ({ data: m.canonical_smiles, format: 'smiles' }));
+      if (!reactants.length && !products.length) {
+        showError('Starting Material 또는 Product를 하나 이상 추가해 주세요.');
+        return;
+      }
+
+      container.innerHTML = '<div class="panel">10,000+ 반응 데이터베이스 검색 중...</div>';
+
+      try {
+        const minYieldVal = document.getElementById('minYield').value;
+        const solventVal = document.getElementById('solventFilter').value.trim();
+        const catalystVal = document.getElementById('catalystFilter').value.trim();
+        const filters = {};
+        if (minYieldVal !== '') filters.min_yield = parseFloat(minYieldVal);
+        if (solventVal) filters.solvent = solventVal;
+        if (catalystVal) filters.catalyst = catalystVal;
+
+        const payload = {
+          reactants,
+          products,
+          search_mode: document.getElementById('searchMode').value,
+          group_by: document.getElementById('groupBy').value,
+          min_similarity: parseFloat(document.getElementById('minSim').value || '0.35'),
+          filters: Object.keys(filters).length ? filters : null,
+          limit: 50,
+          include_svg: true,
+        };
+
+        const res = await fetch('/api/v1/search', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Search failed');
+
+        lastSearchData = data;
+        renderResults();
+      } catch (e) {
+        showError(`검색 오류: ${e.message}`);
+        container.innerHTML = '';
+      }
+    }
+
+    loadStats();
+  </script>
+</body>
+</html>
