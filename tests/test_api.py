@@ -93,7 +93,7 @@ def test_exact_search_suzuki(client: TestClient) -> None:
 
 
 def test_similarity_search_fluorinated_analog(client: TestClient) -> None:
-    # 4-fluorobromobenzene + 4-tolylboronic acid -> not in seed DB, should match Suzuki via similarity
+    # 4-fluorobromobenzene + 4-tolylboronic acid -> not in seed DB, should match Suzuki via reaction_core in auto mode
     resp = client.post(
         "/api/v1/search",
         json={
@@ -108,9 +108,28 @@ def test_similarity_search_fluorinated_analog(client: TestClient) -> None:
     )
     assert resp.status_code == 200
     data = resp.json()
+    assert data["detected_reaction_type"] == "Suzuki-Miyaura Cross-Coupling"
     assert data["total_hits"] >= 1
-    assert data["hits"][0]["match_tier"] == "similarity"
+    assert data["hits"][0]["match_tier"] == "reaction_core"
+    assert data["hits"][0]["reaction_diff_similarity"] is not None
     assert "Suzuki" in (data["hits"][0]["reaction_type"] or "")
+
+    # Explicit similarity mode returns similarity tier
+    resp_sim = client.post(
+        "/api/v1/search",
+        json={
+            "reactants": [
+                {"data": "Fc1ccc(Br)cc1", "format": "auto"},
+                {"data": "OB(O)c1ccc(C)cc1", "format": "auto"},
+            ],
+            "products": [{"data": "Cc1ccc(-c2ccc(F)cc2)cc1", "format": "auto"}],
+            "search_mode": "similarity",
+            "min_similarity": 0.4,
+            "include_svg": False,
+        },
+    )
+    assert resp_sim.status_code == 200
+    assert resp_sim.json()["hits"][0]["match_tier"] == "similarity"
 
 
 def test_search_with_filters_and_detail(client: TestClient) -> None:
@@ -252,6 +271,29 @@ def test_parse_reaction_canvas_arrow_split(client: TestClient) -> None:
     data_rev = resp_rev.json()
     assert [m["canonical_smiles"] for m in data_rev["reactants"]] == ["CC=O"]
     assert [m["canonical_smiles"] for m in data_rev["products"]] == ["CCO"]
+
+
+def test_novel_scaffold_reaction_core(client: TestClient) -> None:
+    # Novel heterocyclic scaffold (6-bromoquinoline + pyridin-3-ylboronic acid -> biaryl)
+    resp = client.post(
+        "/api/v1/search",
+        json={
+            "reactants": [
+                {"data": "Brc1ccc2ncccc2c1", "format": "smiles"},
+                {"data": "OB(O)c1cccnc1", "format": "smiles"},
+            ],
+            "products": [{"data": "c1cncc(-c2ccc3ncccc3c2)c1", "format": "smiles"}],
+            "search_mode": "auto",
+            "min_similarity": 0.6,  # High Morgan threshold so pure similarity alone would miss
+            "include_svg": False,
+        },
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["detected_reaction_type"] == "Suzuki-Miyaura Cross-Coupling"
+    assert data["total_hits"] >= 1
+    assert data["hits"][0]["match_tier"] == "reaction_core"
+
 
 
 

@@ -5,7 +5,8 @@ from pydantic import BaseModel, Field
 
 
 InputFormat = Literal["auto", "smiles", "molfile", "sdf", "json"]
-SearchMode = Literal["auto", "exact", "substructure", "similarity"]
+SearchMode = Literal["auto", "exact", "substructure", "reaction_core", "similarity"]
+MatchTier = Literal["exact", "substructure", "reaction_core", "similarity"]
 
 
 class StructureInput(BaseModel):
@@ -97,10 +98,11 @@ class ReactionConditions(BaseModel):
 class ReactionHit(BaseModel):
     id: str
     dataset_name: str
-    match_tier: Literal["exact", "substructure", "similarity"]
+    match_tier: MatchTier
     score: float
     reactant_similarity: Optional[float] = None
     product_similarity: Optional[float] = None
+    reaction_diff_similarity: Optional[float] = None
     reaction_smiles: str
     reaction_type: Optional[str] = None
     reactants: list[str]
@@ -121,7 +123,7 @@ class ConditionGroup(BaseModel):
     solvents: list[str] = Field(default_factory=list)
     reagents: list[str] = Field(default_factory=list)
     count: int
-    best_match_tier: Literal["exact", "substructure", "similarity"]
+    best_match_tier: MatchTier
     best_score: float
     avg_yield_pct: Optional[float] = None
     max_yield_pct: Optional[float] = None
@@ -135,6 +137,7 @@ class ConditionGroup(BaseModel):
 class SearchResponse(BaseModel):
     query_reactants: list[NormalizedMolecule]
     query_products: list[NormalizedMolecule]
+    detected_reaction_type: Optional[str] = None
     total_hits: int
     hits: list[ReactionHit]
     condition_groups: list[ConditionGroup] = Field(default_factory=list)

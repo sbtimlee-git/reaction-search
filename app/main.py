@@ -26,6 +26,7 @@ from app.models import (
     SearchRequest,
     SearchResponse,
 )
+from app.reaction_classifier import classify_transformation
 from app.search_engine import (
     get_reaction_by_id,
     group_hits_by_condition,
@@ -169,6 +170,12 @@ def search(req: SearchRequest) -> SearchResponse:
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Failed to parse input structure: {exc}") from exc
 
+    detected_rxn_type = (
+        classify_transformation([m.mol for m in query_reactants], [m.mol for m in query_products])
+        if (query_reactants and query_products)
+        else None
+    )
+
     hits = search_reactions(
         query_reactants=query_reactants,
         query_products=query_products,
@@ -209,6 +216,7 @@ def search(req: SearchRequest) -> SearchResponse:
             )
             for m in query_products
         ],
+        detected_reaction_type=detected_rxn_type,
         total_hits=len(hits),
         hits=hits,
         condition_groups=condition_groups,

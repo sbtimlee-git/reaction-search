@@ -271,7 +271,21 @@
     }
     .badge-exact { background: var(--exact); }
     .badge-substructure { background: var(--sub); }
+    .badge-reaction_core { background: #0d9488; }
     .badge-similarity { background: var(--sim); }
+    .rxn-banner {
+      background: linear-gradient(135deg, #eff6ff 0%, #f0fdfa 100%);
+      border: 1px solid #99f6e4;
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin-bottom: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 0.9rem;
+    }
     .count-badge {
       background: #eff6ff;
       color: #1d4ed8;
@@ -444,9 +458,10 @@
         <div>
           <label for="searchMode">검색 모드</label>
           <select id="searchMode">
-            <option value="auto">Auto (Exact → Sub → Sim)</option>
+            <option value="auto">Auto (Exact → Sub → Core → Sim)</option>
             <option value="exact">Exact Only</option>
             <option value="substructure">Substructure Only</option>
+            <option value="reaction_core">Reaction Core Only</option>
             <option value="similarity">Similarity Only</option>
           </select>
         </div>
@@ -749,15 +764,29 @@
       const hasGroups = data.condition_groups && data.condition_groups.length > 0;
       const effectiveView = (activeView === 'grouped' && hasGroups) ? 'grouped' : 'all';
 
+      const topRec = hasGroups ? data.condition_groups[0] : null;
+      const bannerHtml = data.detected_reaction_type
+        ? `<div class="rxn-banner">
+            <div>
+              <strong>감지된 반응 유형:</strong>
+              <span class="badge badge-reaction_core" style="margin-left:6px;">${data.detected_reaction_type}</span>
+              ${topRec ? `<span style="margin-left:10px;color:#334155;">추천 최상위 조건: <strong>${topRec.label}</strong>${topRec.max_yield_pct !== null ? ` (Max ${topRec.max_yield_pct}%)` : ''}</span>` : ''}
+            </div>
+          </div>`
+        : '';
+
       container.innerHTML = `
+        ${bannerHtml}
         <div class="results-toolbar">
           <div style="font-size:0.9rem;color:#475569;">
             총 <strong>${data.total_hits}</strong>건의 반응
             ${hasGroups ? ` / <strong>${data.condition_groups.length}</strong>개 조건 그룹` : ''}
           </div>
-          <div style="display:flex;gap:8px;">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
             ${hasGroups ? `<button class="btn-tab ${effectiveView === 'grouped' ? 'active' : ''}" onclick="setView('grouped')">조건별 요약 (${data.condition_groups.length})</button>` : ''}
             <button class="btn-tab ${effectiveView === 'all' ? 'active' : ''}" onclick="setView('all')">개별 반응 전체 (${data.total_hits})</button>
+            <button class="btn-secondary" onclick="exportResultsCSV()">CSV 다운로드</button>
+            <button class="btn-secondary" onclick="exportResultsJSON()">JSON 다운로드</button>
           </div>
         </div>
       `;
@@ -904,6 +933,49 @@
         showError(`검색 오류: ${e.message}`);
         container.innerHTML = '';
       }
+    }
+
+    function _downloadBlob(content, filename, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function exportResultsCSV() {
+      if (!lastSearchData || !lastSearchData.hits.length) return;
+      const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const headers = [
+        'id', 'match_tier', 'score', 'reaction_type', 'yield_pct',
+        'catalysts', 'reagents', 'solvents', 'temperature_c', 'time_h',
+        'atmosphere', 'dataset_name', 'source_id', 'source_url', 'reaction_smiles'
+      ];
+      const rows = lastSearchData.hits.map(h => [
+        h.id, h.match_tier, h.score, h.reaction_type || '', h.yield_pct ?? '',
+        fmtList(h.conditions.catalysts), fmtList(h.conditions.reagents), fmtList(h.conditions.solvents),
+        h.conditions.temperature_c ?? '', h.conditions.time_h ?? '', h.conditions.atmosphere || '',
+        h.dataset_name, h.source_id || '', h.source_url || '', h.reaction_smiles
+      ].map(esc).join(','));
+      const csv = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+      _downloadBlob(csv, 'reaction_conditions.csv', 'text/csv;charset=utf-8;');
+    }
+
+    function exportResultsJSON() {
+      if (!lastSearchData) return;
+      const clean = {
+        ...lastSearchData,
+        hits: lastSearchData.hits.map(({ reaction_svg, ...rest }) => rest),
+        condition_groups: (lastSearchData.condition_groups || []).map(g => ({
+          ...g,
+          representative_hit: { ...g.representative_hit, reaction_svg: undefined },
+        })),
+      };
+      _downloadBlob(JSON.stringify(clean, null, 2), 'reaction_conditions.json', 'application/json');
     }
 
     loadStats();

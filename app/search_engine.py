@@ -21,9 +21,14 @@ from app.models import (
     SearchFilters,
     SearchMode,
 )
+from app.reaction_classifier import (
+    _COMPILED_RULES,
+    classify_transformation,
+    compute_reaction_diff_fp,
+)
 
 
-TIER_PRIORITY = {"exact": 0, "substructure": 1, "similarity": 2}
+TIER_PRIORITY = {"exact": 0, "substructure": 1, "reaction_core": 2, "similarity": 3}
 
 
 @dataclass
@@ -44,6 +49,9 @@ class ReactionIndex:
     reactant_ik14: dict[str, set[str]] = field(default_factory=dict)
     product_ik: dict[str, set[str]] = field(default_factory=dict)
     product_ik14: dict[str, set[str]] = field(default_factory=dict)
+    # Lazy caches for Reaction Core classification & Reaction Difference Fingerprints
+    rxn_class_map: Optional[dict[str, set[str]]] = None
+    rxn_diff_fps: dict[str, Optional[DataStructs.UIntSparseIntVect]] = field(default_factory=dict)
 
 
 _INDEX_CACHE: dict[str, ReactionIndex] = {}
@@ -170,6 +178,7 @@ def _dict_to_hit(
     score: float,
     reactant_similarity: Optional[float],
     product_similarity: Optional[float],
+    reaction_diff_similarity: Optional[float] = None,
     include_svg: bool,
 ) -> ReactionHit:
     conditions = ReactionConditions(
@@ -189,6 +198,9 @@ def _dict_to_hit(
         score=round(score, 4),
         reactant_similarity=round(reactant_similarity, 4) if reactant_similarity is not None else None,
         product_similarity=round(product_similarity, 4) if product_similarity is not None else None,
+        reaction_diff_similarity=(
+            round(reaction_diff_similarity, 4) if reaction_diff_similarity is not None else None
+        ),
         reaction_smiles=rxn["reaction_smiles"],
         reaction_type=rxn["reaction_type"],
         reactants=reactants,
@@ -250,6 +262,54 @@ def _matching_unique_uids_for_substructure(idx: ReactionIndex, qmol: Chem.Mol) -
     return matched_uids
 
 
+def _ensure_rxn_class_map(idx: ReactionIndex) -> dict[str, set[str]]:
+    """Classify all indexed reactions by functional-group transformation using deduplicated SMARTS."""
+    if idx.rxn_class_map is not None:
+        return idx.rxn_class_map
+
+    # Pre-match each SMARTS pattern once against unique_mols
+    rule_uid_sets: list[tuple[str, list[set[int]], list[set[int]], list[set[int]]]] = []
+    for name, r_pats, p_pats, abs_pats in _COMPILED_RULES:
+        r_sets = [_matching_unique_uids_for_substructure(idx, pat) for pat in r_pats]
+        p_sets = [_matching_unique_uids_for_substructure(idx, pat) for pat in p_pats]
+        abs_sets = [_matching_unique_uids_for_substructure(idx, pat) for pat in abs_pats]
+        rule_uid_sets.append((name, r_sets, p_sets, abs_sets))
+
+    class_map: dict[str, set[str]] = {}
+    for rid, rxn in idx.reactions.items():
+        r_uids = idx.rxn_reactant_idxs.get(rid, [])
+        p_uids = idx.rxn_product_idxs.get(rid, [])
+        if not r_uids or not p_uids:
+            continue
+        assigned: Optional[str] = None
+        for name, r_sets, p_sets, abs_sets in rule_uid_sets:
+            if not all(any(u in s for u in r_uids) for s in r_sets):
+                continue
+            if not all(any(u in s for u in p_uids) for s in p_sets):
+                continue
+            if abs_sets and any(any(u in s for u in p_uids) for s in abs_sets):
+                continue
+            assigned = name
+            break
+        if assigned:
+            class_map.setdefault(assigned, set()).add(rid)
+            if not rxn.get("reaction_type"):
+                rxn["reaction_type"] = assigned
+
+    idx.rxn_class_map = class_map
+    return class_map
+
+
+def _get_rxn_diff_fp(idx: ReactionIndex, rid: str) -> Optional[DataStructs.UIntSparseIntVect]:
+    if rid in idx.rxn_diff_fps:
+        return idx.rxn_diff_fps[rid]
+    r_smiles = [idx.unique_smiles[u] for u in idx.rxn_reactant_idxs.get(rid, [])]
+    p_smiles = [idx.unique_smiles[u] for u in idx.rxn_product_idxs.get(rid, [])]
+    fp = compute_reaction_diff_fp(r_smiles, p_smiles)
+    idx.rxn_diff_fps[rid] = fp
+    return fp
+
+
 def search_reactions(
     *,
     query_reactants: list[StandardizedMol],
@@ -285,7 +345,8 @@ def search_reactions(
         for q in query_products
     ]
 
-    matched: dict[str, tuple[str, float, Optional[float], Optional[float]]] = {}
+    # (tier, score, r_sim, p_sim, rxn_diff_sim)
+    matched: dict[str, tuple[str, float, Optional[float], Optional[float], Optional[float]]] = {}
 
     # Tier 1: Exact Match
     if search_mode in ("auto", "exact"):
@@ -297,6 +358,7 @@ def search_reactions(
                     1.0,
                     1.0 if query_reactants else None,
                     1.0 if query_products else None,
+                    1.0 if (query_reactants and query_products) else None,
                 )
 
     # Tier 2: Substructure Match (deduplicated over unique molecules)
@@ -304,7 +366,6 @@ def search_reactions(
         r_uid_sets = [_matching_unique_uids_for_substructure(idx, q.mol) for q in query_reactants]
         p_uid_sets = [_matching_unique_uids_for_substructure(idx, q.mol) for q in query_products]
 
-        # Skip if any query side has zero substructure matches
         possible = all(len(s) > 0 for s in r_uid_sets) and all(len(s) > 0 for s in p_uid_sets)
         if possible:
             for rid in eligible_rids:
@@ -322,7 +383,48 @@ def search_reactions(
                 sims = [s for s in (r_sim, p_sim) if s is not None]
                 avg_sim = sum(sims) / len(sims) if sims else 0.0
                 score = 0.85 + 0.14 * avg_sim
-                matched[rid] = ("substructure", score, r_sim, p_sim)
+                matched[rid] = ("substructure", score, r_sim, p_sim, None)
+
+    # Tier 2.5: Reaction Core / Transformation Match (requires both SM & Product)
+    if search_mode in ("auto", "reaction_core") and query_reactants and query_products:
+        query_rxn_type = classify_transformation(
+            [q.mol for q in query_reactants],
+            [q.mol for q in query_products],
+        )
+        query_diff_fp = compute_reaction_diff_fp(
+            [q.canonical_smiles for q in query_reactants],
+            [q.canonical_smiles for q in query_products],
+        )
+
+        core_candidates: set[str] = set()
+        if query_rxn_type:
+            class_map = _ensure_rxn_class_map(idx)
+            core_candidates |= (class_map.get(query_rxn_type, set()) & eligible_rids)
+
+        # Rank core candidates by Morgan similarity + Reaction Difference Fingerprint
+        # Cap diff-FP computation to top 200 by Morgan similarity so 10k+ DBs stay fast
+        scored_core: list[tuple[float, str, float, float]] = []
+        for rid in core_candidates:
+            if rid in matched:
+                continue
+            r_uids = idx.rxn_reactant_idxs.get(rid, [])
+            p_uids = idx.rxn_product_idxs.get(rid, [])
+            if not r_uids or not p_uids:
+                continue
+            r_sim = _compute_side_similarity(r_sim_arrays, r_uids)
+            p_sim = _compute_side_similarity(p_sim_arrays, p_uids)
+            scored_core.append(((r_sim + p_sim) / 2.0, rid, r_sim, p_sim))
+
+        scored_core.sort(key=lambda x: -x[0])
+        for morgan_avg, rid, r_sim, p_sim in scored_core[:200]:
+            diff_sim: Optional[float] = None
+            if query_diff_fp is not None:
+                target_diff_fp = _get_rxn_diff_fp(idx, rid)
+                if target_diff_fp is not None:
+                    diff_sim = float(DataStructs.TanimotoSimilarity(query_diff_fp, target_diff_fp))
+            combined = 0.50 * (diff_sim if diff_sim is not None else morgan_avg) + 0.50 * morgan_avg
+            score = 0.65 + 0.19 * combined
+            matched[rid] = ("reaction_core", score, r_sim, p_sim, diff_sim)
 
     # Tier 3: Similarity Search
     if search_mode in ("auto", "similarity"):
@@ -341,7 +443,7 @@ def search_reactions(
             sims = [s for s in (r_sim, p_sim) if s is not None]
             combined = sum(sims) / len(sims) if sims else 0.0
             if combined >= min_similarity:
-                matched[rid] = ("similarity", combined, r_sim, p_sim)
+                matched[rid] = ("similarity", combined, r_sim, p_sim, None)
 
     ranked_ids = sorted(
         matched.keys(),
@@ -354,7 +456,7 @@ def search_reactions(
 
     hits: list[ReactionHit] = []
     for rid in ranked_ids:
-        tier, score, r_sim, p_sim = matched[rid]
+        tier, score, r_sim, p_sim, diff_sim = matched[rid]
         r_smiles = [idx.unique_smiles[u] for u in idx.rxn_reactant_idxs.get(rid, [])]
         p_smiles = [idx.unique_smiles[u] for u in idx.rxn_product_idxs.get(rid, [])]
         hits.append(
@@ -366,6 +468,7 @@ def search_reactions(
                 score=score,
                 reactant_similarity=r_sim,
                 product_similarity=p_sim,
+                reaction_diff_similarity=diff_sim,
                 include_svg=include_svg,
             )
         )
@@ -399,6 +502,9 @@ _RAW_COMMON_CHEMICALS: dict[str, str] = {
     "c1ccccc1": "Benzene",
     # Common Catalysts & Ligands
     "CC(=O)O.CC(=O)O.[Pd]": "Pd(OAc)2",
+    "CC(=O)[O-].CC(=O)[O-].[Pd+2]": "Pd(OAc)2",
+    "c1ccc(P(c2ccccc2)c2ccccc2)cc1": "PPh3",
+    "CCCCP(C12CC3CC(C1)CC(C2)C3)C12CC3CC(C1)CC(C2)C3": "cataCXium A",
     "O=C(/C=C/c1ccccc1)/C=C/c1ccccc1.O=C(/C=C/c1ccccc1)/C=C/c1ccccc1.O=C(/C=C/c1ccccc1)/C=C/c1ccccc1.[Pd].[Pd]": "Pd2(dba)3",
     "c1ccc(P(c2ccccc2)c2ccc3ccccc3c2-c2c(P(c3ccccc3)c3ccccc3)ccc3ccccc23)cc1": "BINAP",
     "CC1(C)c2cccc(P(c3ccccc3)c3ccccc3)c2Oc2c(P(c3ccccc3)c3ccccc3)cccc21": "XantPhos",
