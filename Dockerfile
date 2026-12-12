@@ -2,6 +2,7 @@ FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
+    PORT=8000 \
     REACTION_DB_PATH=/app/data/reactions.db
 
 WORKDIR /app
@@ -22,12 +23,11 @@ COPY static/ ./static/
 COPY scripts/ ./scripts/
 COPY pytest.ini README.md ./
 
-# Make /app/data writable by non-root containers (e.g. Hugging Face Spaces uid=1000)
-RUN chmod +x /app/scripts/entrypoint.sh && mkdir -p /app/data && chmod -R 777 /app/data
+RUN chmod +x /app/scripts/entrypoint.sh && mkdir -p /app/data
 
-EXPOSE 7860 8000
+EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-  CMD python3 -c "import os, urllib.request; port = os.getenv('PORT') or ('7860' if os.getenv('SPACE_ID') else '8000'); urllib.request.urlopen(f'http://127.0.0.1:{port}/api/v1/health')" || exit 1
+  CMD python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health')" || exit 1
 
 ENTRYPOINT ["/app/scripts/entrypoint.sh"]

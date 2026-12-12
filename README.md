@@ -1,7 +1,5 @@
 # Reaction Condition & Result Search — ChemSketch Integrated
 
-[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/sbtimlee-git/reaction-search?quickstart=1)
-
 `sbtimlee-git/chemsketch` 2D 화학 구조 편집기와 공개 반응 데이터베이스(ORD / USPTO 10,000+건) 및 실시간 Europe PMC 문헌 보완 검색을 연동해, Starting Material과 Product로 반응 조건(촉매, 시약, 용매, 온도, 시간, 분위기)과 결과(수율, 출처, 실험 절차)를 검색하는 웹 앱입니다.
 
 ## 주요 기능
@@ -20,37 +18,48 @@
 - **실시간 문헌 보완 검색 (`app/literature_fallback.py`)**:
   - PubChem PUG REST + Europe PMC REST API로 관련 논문 초록과 조건 힌트(수율·온도·시간·촉매·용매) 추출 (`POST /api/v1/literature-search`)
 
-## 빠른 시작 (Docker 추천)
+---
+
+## Ubuntu 실행 방법
+
+### 방법 1. Python 원클릭 실행 (Docker 불필요)
 
 ```bash
-# 1. 웹 앱 실행 (최초 구동 시 샘플 + 공개 ORD ~1만 건 자동 적재)
-docker compose up --build
+# 1. 필수 패키지 설치 (최초 1회)
+sudo apt-get update && sudo apt-get install -y python3-venv libxrender1 libxext6
 
-# (선택) 대용량 PostgreSQL 16 서비스까지 함께 구동
-docker compose --profile postgres up -d
+# 2. 클론 및 실행 (가상환경 생성 + 패키지 설치 + 공개 ORD 1만 건 적재 + 서버 시작)
+git clone https://github.com/sbtimlee-git/reaction-search.git
+cd reaction-search
+./scripts/run_ubuntu.sh
 ```
+* 샘플 데이터만 빠르게 테스트: `LOAD_ORD=0 ./scripts/run_ubuntu.sh`
+* 포트 변경: `PORT=8080 ./scripts/run_ubuntu.sh`
 
-## 로컬 Python 실행
+### 방법 2. Docker 실행 (Ubuntu 서버 추천)
 
 ```bash
-pip install -r requirements.txt
+git clone https://github.com/sbtimlee-git/reaction-search.git
+cd reaction-search
+docker compose up --build -d
+```
+* 로그 확인: `docker compose logs -f`
+* 종료: `docker compose down`
 
-# 1. 샘플 문헌 데이터 시딩 (18건)
-python3 -m etl.seed_sample
+### 웹 브라우저 접속
+* **같은 PC / WSL2**: `http://localhost:8000`
+* **같은 네트워크의 다른 PC**: Ubuntu에서 `hostname -I`로 IP 확인 후 `http://<Ubuntu-IP>:8000` (방화벽 사용 시 `sudo ufw allow 8000/tcp`)
 
-# 2. 공개 ORD/USPTO 6종 데이터셋 일괄 적재 (~10,230건)
-python3 -m etl.ord_loader --preset all
+---
 
-# (선택) 추가 ORD/USPTO 데이터셋 자동 탐색 배치 적재 (예: 10개 샤드 x 2,000건)
+## 대용량 데이터 확장 & PostgreSQL 마이그레이션
+
+```bash
+# 추가 ORD/USPTO 데이터셋 자동 탐색 배치 적재 (예: 10개 샤드 x 2,000건)
 python3 -m etl.ord_loader --discover 10 --limit 2000
 
-# 3. 서버 실행
-uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
-```
-
-## 대용량 PostgreSQL 마이그레이션
-
-```bash
+# PostgreSQL 16 실행 및 데이터 이관 (선택)
+docker compose --profile postgres up -d
 pip install "psycopg[binary]>=3.2"
 DATABASE_URL=postgresql://reactions:reactions@localhost:5432/reactions \
   python3 -m etl.migrate_to_postgres --sqlite data/reactions.db
